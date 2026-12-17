@@ -95,6 +95,7 @@ local esp = {
         box        = true,
         boxFill    = false,
         healthBar  = true,
+        armorBar   = true,   -- RRArmor/RRArmorMax bar (ROB RUSH)
         healthText     = false,
         healthTextMatchBar = false,  -- health % uses the bar's current colour
         name       = true,
@@ -124,6 +125,10 @@ local esp = {
 
     -- color = fixed text colour, used when toggles.healthTextMatchBar = false
     healthText   = { color = colornew(255,255,255) },
+
+    -- armor bar: RRArmor/RRArmorMax player attributes. position "Left" (vertical) or "Top".
+    -- Drawn just outside the health bar. Hidden automatically when the target has no vest.
+    armorBar     = { outline = true, position = "Left", color = colornew(90,160,255) },
 
     name         = { displayName = true, color = colornew(255,255,255) },
     distance     = { color = colornew(200,200,200) },
@@ -191,6 +196,7 @@ do
     proxyEnable("box",        { enabled = "box" })
     proxyEnable("filledBox",  { enabled = "boxFill" })
     proxyEnable("healthBar",  { enabled = "healthBar" })
+    proxyEnable("armorBar",   { enabled = "armorBar" })
     proxyEnable("healthText", { enabled = "healthText", matchGradient = "healthTextMatchBar" })
     proxyEnable("name",       { enabled = "name" })
     proxyEnable("distance",   { enabled = "distance" })
@@ -326,6 +332,8 @@ local function allocate(player)
             end
             return t
         end)(),
+        armorOutline = newDrawing("Line", { Thickness = 3, Visible = false, Color = COLOR_BLACK }),
+        armorFill    = newDrawing("Line", { Thickness = 2, Visible = false }),
         name        = newDrawing("Text",   { Size = 13, Font = 2, Center = true, Outline = true, Visible = false }),
         healthText  = newDrawing("Text",   { Size = 13, Font = 2, Center = true, Outline = true, Visible = false }),
         infoText    = newDrawing("Text",   { Size = 13, Font = 2, Center = true, Outline = true, Visible = false }),
@@ -365,6 +373,8 @@ local function hideEntry(e)
     e.box.Visible         = false
     e.filledBox.Visible   = false
     e.healthOutline.Visible = false
+    e.armorOutline.Visible = false
+    e.armorFill.Visible    = false
     local hg = e.healthGrad
     for i = 1, HEALTH_SLICES do hg[i].Visible = false end
     e.healthText.Visible  = false
@@ -419,7 +429,7 @@ bindConn(run.RenderStepped:Connect(function()
 
     local sTog
     local sBox, sFilled, sHealth, sHealthTxt
-    local sName, sDist, sWeapon, sViewAngle, sChams, sCop
+    local sName, sDist, sWeapon, sViewAngle, sChams, sCop, sArmor
     local vpY, heightScale
 
     if isRenderFrame then
@@ -427,6 +437,7 @@ bindConn(run.RenderStepped:Connect(function()
         sBox       = esp.box
         sFilled    = esp.filledBox
         sHealth    = esp.healthBar
+        sArmor     = esp.armorBar
         sHealthTxt = esp.healthText
         sName      = esp.name
         sDist      = esp.distance
@@ -632,6 +643,43 @@ bindConn(run.RenderStepped:Connect(function()
         else
             e.healthOutline.Visible = false
             for i = 1, HEALTH_SLICES do hg[i].Visible = false end
+        end
+
+        -- ---- armor bar (RRArmor / RRArmorMax), drawn just outside the health bar ----
+        local armMax = player:GetAttribute("RRArmorMax")
+        local armCur = player:GetAttribute("RRArmor") or 0
+        if sTog.armorBar and type(armMax) == "number" and armMax > 0 then
+            local aRatio = mathclamp(armCur / armMax, 0, 1)
+            local aColor = isCop and sCop.color or sArmor.color
+            if sArmor.position == "Top" then
+                -- horizontal bar above the box (above the health bar if that is also Top)
+                local barY = boxY - ((sTog.healthBar and sHealth.position == "Top") and 10 or 6)
+                e.armorOutline.Thickness = 4
+                e.armorOutline.From    = vec2(boxX - 1, barY)
+                e.armorOutline.To      = vec2(boxX + boxW + 1, barY)
+                e.armorOutline.Visible = sArmor.outline
+                e.armorFill.Thickness  = 2
+                e.armorFill.From       = vec2(boxX, barY)
+                e.armorFill.To         = vec2(boxX + aRatio * boxW, barY)
+                e.armorFill.Color      = aColor
+                e.armorFill.Visible    = true
+            else
+                -- vertical bar left of the box (left of the health bar if that is also Left)
+                local barX   = boxX - ((sTog.healthBar and sHealth.position == "Left") and 9 or 6)
+                local barBot = boxY + boxH
+                e.armorOutline.Thickness = 3
+                e.armorOutline.From    = vec2(barX, barBot + 1)
+                e.armorOutline.To      = vec2(barX, boxY - 1)
+                e.armorOutline.Visible = sArmor.outline
+                e.armorFill.Thickness  = 2
+                e.armorFill.From       = vec2(barX, barBot)
+                e.armorFill.To         = vec2(barX, barBot - aRatio * boxH)
+                e.armorFill.Color      = aColor
+                e.armorFill.Visible    = true
+            end
+        else
+            e.armorOutline.Visible = false
+            e.armorFill.Visible    = false
         end
 
         -- ---- health text ----
